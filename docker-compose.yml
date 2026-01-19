@@ -1,0 +1,9 @@
+version: '3.8'
+
+services:
+  dhu-login:
+    build: .
+    container_name: dhu-auto-login
+    restart: unless-stopped
+    env_file: .env
+    network_mode: host
