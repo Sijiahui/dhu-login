@@ -7,3 +7,8 @@ services:
     restart: unless-stopped
     env_file: .env
     network_mode: host
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
