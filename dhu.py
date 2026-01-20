@@ -14,34 +14,47 @@ PASSWORD = os.getenv('DHU_PASSWORD')
 
 def getSESSID():
     global POST_URL
-    resp = requests.session().get(REDIRECT_URL, allow_redirects=True)
-    # set PHPSESSID in /switch.php
-    if not resp.history:
-        print("Already logged in!")
-        return {"status": 0, "cookie": None}
-    else:
-        # 调试信息：打印重定向历史
-        print(f"重定向历史长度: {len(resp.history)}")
-        for i, hist_resp in enumerate(resp.history):
-            print(f"  [{i}] {hist_resp.status_code} -> {hist_resp.url}")
-        print(f"最终URL: {resp.url}")
-
-        # 检查是否有足够的历史记录
-        if len(resp.history) < 3:
-            print(f"警告: 重定向历史只有 {len(resp.history)} 个，尝试使用最后一个历史记录")
-            if len(resp.history) > 0:
-                target_index = len(resp.history) - 1
-            else:
-                print("错误: 没有重定向历史记录")
-                return {"status": 0, "cookie": None}
+    original_post_url = POST_URL  # 保存原始URL
+    try:
+        resp = requests.session().get(REDIRECT_URL, allow_redirects=True, timeout=10)
+        # set PHPSESSID in /switch.php
+        if not resp.history:
+            print("Already logged in!")
+            return {"status": 0, "cookie": None}
         else:
-            target_index = 2
+            # 调试信息：打印重定向历史
+            print(f"重定向历史长度: {len(resp.history)}")
+            for i, hist_resp in enumerate(resp.history):
+                print(f"  [{i}] {hist_resp.status_code} -> {hist_resp.url}")
+            print(f"最终URL: {resp.url}")
 
-        print(f"使用历史记录索引: {target_index}")
-        print(f"Cookies: {resp.history[target_index].cookies}")
-        param = parse.urlparse(resp.history[target_index].url)
-        POST_URL = POST_URL.replace("portalwy.dhu.edu.cn", param.netloc)
-        return {"status": 1, "cookie": resp.history[target_index].cookies}
+            # 检查是否有足够的历史记录
+            if len(resp.history) < 3:
+                print(f"警告: 重定向历史只有 {len(resp.history)} 个，尝试使用最后一个历史记录")
+                if len(resp.history) > 0:
+                    target_index = len(resp.history) - 1
+                else:
+                    print("错误: 没有重定向历史记录")
+                    return {"status": 0, "cookie": None}
+            else:
+                target_index = 2
+
+            print(f"使用历史记录索引: {target_index}")
+            print(f"Cookies: {resp.history[target_index].cookies}")
+            param = parse.urlparse(resp.history[target_index].url)
+            # 验证域名是否为有效的校园网域名
+            if param.netloc and 'dhu.edu.cn' in param.netloc:
+                POST_URL = POST_URL.replace("portalwy.dhu.edu.cn", param.netloc)
+                print(f"更新POST_URL为: {POST_URL}")
+            else:
+                print(f"警告: 重定向域名 {param.netloc} 不是有效的校园网域名，保持原始POST_URL: {original_post_url}")
+                POST_URL = original_post_url  # 恢复原始URL
+
+            return {"status": 1, "cookie": resp.history[target_index].cookies}
+    except Exception as e:
+        print(f"获取会话ID失败: {e}")
+        POST_URL = original_post_url  # 出错时恢复原始URL
+        return {"status": 0, "cookie": None}
 
 
 def login():

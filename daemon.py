@@ -72,6 +72,7 @@ def is_midnight_time():
 def getSESSID():
     """获取会话ID"""
     global POST_URL
+    original_post_url = POST_URL  # 保存原始URL
     try:
         resp = requests.session().get(REDIRECT_URL, allow_redirects=True, timeout=10)
 
@@ -90,11 +91,19 @@ def getSESSID():
             target_index = 2
 
         param = parse.urlparse(resp.history[target_index].url)
-        POST_URL = POST_URL.replace("portalwy.dhu.edu.cn", param.netloc)
+        # 验证域名是否为有效的校园网域名
+        if param.netloc and 'dhu.edu.cn' in param.netloc:
+            POST_URL = POST_URL.replace("portalwy.dhu.edu.cn", param.netloc)
+            log(f"更新POST_URL为: {POST_URL}")
+        else:
+            log(f"警告: 重定向域名 {param.netloc} 不是有效的校园网域名，保持原始POST_URL: {original_post_url}")
+            POST_URL = original_post_url  # 恢复原始URL
+        
         return {"status": 1, "cookie": resp.history[target_index].cookies}
 
     except Exception as e:
         log(f"获取会话ID失败: {e}")
+        POST_URL = original_post_url  # 出错时恢复原始URL
         return {"status": 0, "cookie": None}
 
 
