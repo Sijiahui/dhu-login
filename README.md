@@ -83,14 +83,14 @@ DHU_USER3_PASSWORD=密码3
 
 运行脚本：
 ```bash
-python dhu.py
+uv run python dhu.py
 ```
 
 ### 方式二：守护进程（推荐）
 
 #### 本地运行
 ```bash
-python daemon.py
+uv run python daemon.py
 ```
 
 #### Docker运行（最推荐）⭐️

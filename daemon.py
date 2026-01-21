@@ -98,7 +98,7 @@ def getSESSID():
         else:
             log(f"警告: 重定向域名 {param.netloc} 不是有效的校园网域名，保持原始POST_URL: {original_post_url}")
             POST_URL = original_post_url  # 恢复原始URL
-        
+
         return {"status": 1, "cookie": resp.history[target_index].cookies}
 
     except Exception as e:
