@@ -8,7 +8,6 @@ from urllib import parse
 import requests
 import os
 import time
-import platform
 from datetime import datetime
 from dotenv import load_dotenv
 
@@ -56,10 +55,8 @@ def get_next_user():
 def check_network():
     """检测网络连接状态（通过ping命令）"""
     try:
-        # Windows 使用 -n，Linux/macOS 使用 -c
-        param = "-n 1" if platform.system().lower() == "windows" else "-c 1"
-        # Ping baidu.com 判断网络状态
-        status = os.system(f"ping {param} baidu.com > /dev/null 2>&1")
+        # Ping baidu.com 判断网络状态（使用 -c 1 发送一个包）
+        status = os.system("ping -c 1 baidu.com > /dev/null 2>&1")
         return status == 0
     except Exception as e:
         log(f"网络检测失败: {e}")
