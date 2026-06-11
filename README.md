@@ -1,286 +1,221 @@
-# 东华大学校园网自动登录脚本
+# 东华大学校园网自动登录
 
-这是一个用于东华大学校园网自动登录的 Python 脚本，可以帮助你快速连接校园网络。
+一个面向东华大学校园网认证环境的 Python 登录脚本，提供单次登录和守护进程两种运行方式。守护进程支持定时检测网络、断线重登和最多 3 个账号轮换，也可以通过 Docker 长期运行。
 
-## 功能特点
+> 本项目需要在能够访问东华大学校园网认证门户的网络环境中运行。请遵守学校网络管理规定，并妥善保管账号凭据。
 
-### 基础版本 (dhu.py)
-- 🔐 自动获取会话ID并完成认证
-- 🔄 自动处理重定向流程
-- 📝 详细的调试信息输出
-- 🔒 使用环境变量安全管理凭证
-- ✅ 智能判断登录状态（避免重复登录）
+## 功能
 
-### 守护进程版本 (daemon.py) ⭐️ 推荐
-- 🔄 自动重连：每5分钟检测网络，断网自动重连
-- ⏰ 定时重连：每天凌晨0:05自动重连（应对12点断线）
-- 👥 多用户轮换：支持配置3个账号，自动轮换使用
-- 🌐 智能检测：HTTP请求测试真实网络状态
-- 🐳 Docker支持：一键部署，开机自启
-- 🔁 容错机制：单个账号失败自动尝试下一个
+- 单次登录：检测当前网络状态并完成校园网认证
+- 自动重连：守护进程每 5 分钟检测一次网络，异常时尝试重新登录
+- 多账号轮换：支持配置 1 至 3 个账号，登录失败时自动尝试其他账号
+- 定时检查：每天 00:05 至 00:10 时间窗口内触发一次登录检查
+- 动态门户地址：从认证重定向链中识别 `dhu.edu.cn` 门户域名
+- Docker 部署：支持容器自动重启、主机网络和北京时间
+
+## 项目结构
+
+```text
+.
+├── dhu.py                 # 单次登录脚本
+├── daemon.py              # 自动检测和重连守护进程
+├── .env.example           # 守护进程配置示例
+├── pyproject.toml         # Python 项目与依赖配置
+├── uv.lock                # uv 依赖锁文件
+├── Dockerfile             # 容器镜像配置
+├── docker-compose.yml     # Docker Compose 配置
+└── README.md
+```
 
 ## 环境要求
 
-- Python 3.6+
-- requests 库
-- python-dotenv 库
+- Python 3.8 或更高版本
+- 能够访问东华大学校园网认证门户
+- 守护进程需要系统提供 `ping` 命令
+- 可选：[`uv`](https://docs.astral.sh/uv/) 或 Docker Compose
 
-## 安装步骤
+Python 依赖包括：
 
-### 1. 克隆或下载项目
+- `requests >= 2.31.0`
+- `python-dotenv >= 1.0.0`
+
+## 快速开始
+
+### 1. 克隆项目
 
 ```bash
-git clone
+git clone https://gitee.com/iai-dh/dhu-login.git
+cd dhu-login
 ```
 
 ### 2. 安装依赖
 
-使用 pip 安装：
-```bash
-pip install requests python-dotenv
-```
+推荐使用 uv：
 
-或使用 uv（推荐）：
 ```bash
 uv sync
 ```
 
-### 3. 配置账号信息
+也可以使用 pip：
 
-复制 `.env.example` 文件为 `.env`：
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install requests python-dotenv
+```
+
+Windows PowerShell 激活虚拟环境时使用：
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+## 单次登录
+
+复制配置模板，并在 `.env` 中添加单账号配置：
+
 ```bash
 cp .env.example .env
 ```
 
-编辑 `.env` 文件，填写你的账号信息：
-
-**单个账号（基础版）：**
-```
+```dotenv
 DHU_USERNAME=你的学号
 DHU_PASSWORD=你的密码
 ```
 
-**多个账号（守护进程版，推荐）：**
-```
-DHU_USER1_USERNAME=学号1
-DHU_USER1_PASSWORD=密码1
-DHU_USER2_USERNAME=学号2
-DHU_USER2_PASSWORD=密码2
-DHU_USER3_USERNAME=学号3
-DHU_USER3_PASSWORD=密码3
-```
+运行：
 
-**💡 为什么需要多个账号？**
-- DHU校园网每个账号每月流量限制50GB
-- 使用3个账号可以有效分担流量（总计150GB/月）
-- 守护进程会自动轮换使用，无需手动切换
-
-**⚠️ 注意：** `.env` 文件包含敏感信息，已被添加到 `.gitignore`，不会被提交到版本控制系统。
-
-## 使用方法
-
-### 方式一：单次登录（基础版）
-
-运行脚本：
 ```bash
 uv run python dhu.py
 ```
 
-### 方式二：守护进程（推荐）
+未使用 uv 时运行：
 
-#### 本地运行
 ```bash
-uv run python daemon.py
+python dhu.py
 ```
 
-#### Docker运行（最推荐）⭐️
+如果检测到网络已经完成认证，脚本会跳过登录。
 
-1. 配置多个账号到 `.env` 文件：
+## 守护进程
+
+守护进程使用编号账号变量。至少配置第 1 个账号，其余账号可选：
+
 ```bash
-# 用户1（必填）
+cp .env.example .env
+```
+
+```dotenv
 DHU_USER1_USERNAME=学号1
 DHU_USER1_PASSWORD=密码1
 
-# 用户2（可选，用于流量分担）
 DHU_USER2_USERNAME=学号2
 DHU_USER2_PASSWORD=密码2
 
-# 用户3（可选，用于流量分担）
 DHU_USER3_USERNAME=学号3
 DHU_USER3_PASSWORD=密码3
 ```
 
-2. 启动容器：
+本地运行：
+
 ```bash
-docker-compose up -d
+uv run python daemon.py
 ```
 
-3. 查看日志：
+守护进程启动后会立即执行一次登录检查，之后每 300 秒通过 `ping baidu.com` 判断公网连通性。网络异常时，它会依次尝试已配置账号；按 `Ctrl+C` 可停止进程。
+
+## Docker 部署
+
+先按上一节创建并填写 `.env`，然后执行：
+
 ```bash
-docker-compose logs -f
+docker compose up -d --build
 ```
 
-4. 停止服务：
+查看日志：
+
 ```bash
-docker-compose down
+docker compose logs -f
 ```
 
-**Docker优势：**
-- ✅ 容器自动重启（开机自启）
-- ✅ 7x24小时稳定运行
-- ✅ 隔离环境，不影响主系统
-- ✅ 一键部署，方便管理
+查看状态：
 
-### 运行结果说明
-
-**成功登录：**
-```
-重定向历史长度: 3
-  [0] 302 -> http://baidu.com/...
-  [1] 302 -> https://portalwy.dhu.edu.cn/...
-  [2] 302 -> https://portalwy.dhu.edu.cn/...
-最终URL: ...
-使用历史记录索引: 2
-Cookies: <RequestsCookieJar...>
-Login Succeed!
+```bash
+docker compose ps
 ```
 
-**已登录状态：**
-```
-Already logged in!
-Skipped login...
-```
+停止并移除容器：
 
-**登录失败：**
-```
-Login Failed!, Error: 用户名或密码错误
+```bash
+docker compose down
 ```
 
-**环境变量未设置：**
-```
-错误: 请在.env文件中设置DHU_USERNAME和DHU_PASSWORD
-```
+Compose 配置使用 `network_mode: host`，最适合直接部署在 Linux 主机上。Docker Desktop 对 host 网络的支持取决于版本和本地设置；如果容器无法访问认证门户，建议先使用本地 Python 方式运行，或确认 Docker Desktop 已启用 host networking。
 
-## 工作原理
+## 工作流程
 
-1. **获取会话ID (`getSESSID`)**
-   - 访问重定向URL触发认证流程
-   - 从重定向历史中提取 PHPSESSID cookie
-   - 动态处理不同长度的重定向链
-
-2. **登录认证 (`login`)**
-   - 检查环境变量是否正确设置
-   - 使用获取的 session cookie 发送 POST 请求
-   - 解析响应判断登录是否成功
-
-## 守护进程工作原理
-
-```
-启动 → 轮换选择用户 → 尝试登录 → 进入主循环
-                                        ↓
-                           ← ← ← ← ← ← ← ←
-                           ↓
-                    等待5分钟
-                           ↓
-                    检测网络状态
-                           ↓
-              ┌────────────┴────────────┐
-              ↓                         ↓
-          网络正常                  网络断开
-              ↓                         ↓
-        检查是否凌晨0:05          切换下一个用户
-              ↓                         ↓
-          是 → 重连              尝试重新登录
-          否 → 继续等待
+```text
+启动
+  |
+  v
+加载账号 -> 获取校园网重定向和会话 Cookie -> 提交账号密码
+  |                                           |
+  |                                           v
+  |                                    登录失败则轮换账号
+  v
+每 5 分钟检测网络
+  |
+  +-- 网络正常 -> 继续等待
+  |
+  +-- 网络异常 -> 轮换账号并重新登录
 ```
 
-**双重触发机制：**
-1. **网络检测触发**：每5分钟检测一次，访问 baidu.com 测试网络
-2. **定时触发**：每天凌晨 0:05-0:10 强制重连（应对12点断线）
-
-**智能轮换策略：**
-- 每次重连自动切换到下一个账号
-- 如果当前账号登录失败，自动尝试下一个
-- 循环使用，自然分散流量
+认证时，脚本会访问用于触发门户重定向的 URL，从重定向历史中取得会话 Cookie，并且仅接受域名中包含 `dhu.edu.cn` 的认证门户地址。
 
 ## 常见问题
 
-### Q: 守护进程 vs 基础脚本，应该用哪个？
-**A:**
-- **基础脚本 (dhu.py)**：适合手动登录，临时使用
-- **守护进程 (daemon.py)**：适合长期运行，自动重连，推荐使用
-- **Docker部署**：最推荐，稳定可靠，开机自启
+### 提示未找到用户配置
 
-### Q: 提示"错误: 未找到任何用户配置"
-**A:** 守护进程需要配置用户账号：
-- 至少配置 `DHU_USER1_USERNAME` 和 `DHU_USER1_PASSWORD`
-- 最多可配置3个用户（USER1、USER2、USER3）
-- 变量名格式：`DHU_USER{N}_USERNAME` 和 `DHU_USER{N}_PASSWORD`
+`daemon.py` 至少需要以下两个变量：
 
-### Q: Docker容器启动后没反应？
-**A:** 检查步骤：
-1. 查看日志：`docker-compose logs -f`
-2. 确认 `.env` 文件已创建且配置正确
-3. 确认网络可以访问校园网认证页面
-
-### Q: 提示"Login Failed"
-**A:** 可能的原因：
-- 用户名或密码错误
-- 账号被冻结或异常
-- 网络连接问题
-- 校园网认证系统维护
-
-### Q: 如何查看守护进程运行状态？
-**A:**
-- **Docker方式**：`docker-compose logs -f`
-- **本地运行**：直接查看终端输出
-- 日志会显示每次网络检测和登录尝试的结果
-
-## 安全提示
-
-- ✅ 不要将 `.env` 文件提交到 Git 仓库
-- ✅ 不要在代码中硬编码账号密码
-- ✅ 定期修改密码以保证账号安全
-- ✅ 仅在可信任的设备上使用此脚本
-
-## 文件说明
-
-```
-network/
-├── dhu.py                 # 基础登录脚本（单次使用）
-├── daemon.py              # 守护进程（自动重连）⭐️
-├── Dockerfile             # Docker镜像配置
-├── docker-compose.yml     # Docker编排文件
-├── requirements.txt       # Python依赖
-├── .env                   # 配置文件（需要自己创建）
-├── .env.example           # 配置文件模板
-├── .gitignore             # Git忽略文件配置
-├── README.md              # 说明文档
-├── pyproject.toml         # 项目配置
-└── uv.lock                # 依赖锁定文件
+```dotenv
+DHU_USER1_USERNAME=你的学号
+DHU_USER1_PASSWORD=你的密码
 ```
 
-## 许可证
+注意：`dhu.py` 使用 `DHU_USERNAME` 和 `DHU_PASSWORD`，与守护进程的变量名不同。
 
-本项目仅供学习交流使用，请遵守学校网络使用规定。
+### 一直显示网络异常
 
-## 更新日志
+守护进程依赖 `ping baidu.com`：
 
-### v2.0.0 (计划中)
-- ✨ 新增守护进程模式（daemon.py）
-- ✨ 支持多用户轮换（最多3个账号）
-- ✨ 自动网络检测与重连（每5分钟）
-- ✨ 定时重连机制（凌晨0:05）
-- ✨ Docker支持（一键部署）
-- ✨ 智能容错机制
-- 📝 完善文档和使用说明
+1. 确认系统安装了 `ping`；Docker 镜像已安装 `iputils-ping`。
+2. 确认 DNS 能够解析 `baidu.com`。
+3. 确认主机或网络没有禁用 ICMP。
+4. 直接运行 `ping -c 1 baidu.com` 检查返回结果。
 
-### v1.0.0
-- ✨ 初始版本
-- ✨ 支持自动登录
-- ✨ 使用环境变量管理凭证
-- ✨ 添加详细的调试信息
+### Docker 容器无法认证
 
----
+1. 使用 `docker compose logs -f` 查看具体错误。
+2. 确认 `.env` 与 `docker-compose.yml` 位于同一目录。
+3. 确认宿主机本身处于校园网环境并能访问认证门户。
+4. 确认当前 Docker 环境支持 Compose 文件中的 host 网络模式。
 
-如有问题或建议，欢迎提出 Issue 或 Pull Request。
+### 登录失败
+
+常见原因包括账号或密码错误、账号状态异常、认证门户暂时不可用，以及当前网络并非东华大学校园网。脚本日志会输出门户返回的错误信息。
+
+## 安全说明
+
+- 不要提交 `.env`；该文件已加入 `.gitignore`。
+- 不要在源码、日志或问题反馈中公开账号密码。
+- 建议仅在自己管理且可信的设备上运行。
+- 多账号功能用于故障切换和轮换登录，请确保所有账号均由你合法使用。
+
+## 开发检查
+
+项目当前没有自动化测试。修改 Python 代码后，可先进行语法检查：
+
+```bash
+uv run python -m py_compile dhu.py daemon.py
+```
